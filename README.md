@@ -4,45 +4,27 @@
 
 **[下载 Windows 安装包（ZIP）](https://github.com/C200-cmd/context-handoff/releases/latest/download/Context-Handoff-Windows.zip)** · [发行说明](https://github.com/C200-cmd/context-handoff/releases/latest) · [SHA-256 校验文件](https://github.com/C200-cmd/context-handoff/releases/latest/download/Context-Handoff-Windows.zip.sha256) · [完整使用指南](使用与验证.md)
 
-> 安装包包含 Python 安装脚本、Codex 技能和 5 个 Hook，无需克隆仓库或安装第三方 Python 库。请选择 **Context-Handoff-Windows.zip**。GitHub 自动生成的 Source code 压缩包目录不同。
+## 双击安装
 
-## 安装前
+1. 从上方下载 **Context-Handoff-Windows.zip**，右键选择 **全部解压**。不要在压缩包预览里运行脚本。
+2. 打开解压出的文件夹，双击 **一键安装.cmd**，等窗口显示“安装文件已就位”。无需管理员权限，也不用输入命令。
+3. 在 Codex 桌面端打开 **设置 → Hooks**，审核并信任标有 **Context Handoff** 的 5 个 Hook。安装器不会代替你授予信任。
+4. 新开一个 Codex 会话，双击 **检查安装.cmd**。显示“就绪”后就可以试用。若状态没有刷新，请重启 Codex 再检查。
 
-- **Windows**，已登录的 Codex 桌面端，以及支持 Hooks 和原生会话队列的 Codex CLI。
-- **[Python 3.10 或更高版本](https://www.python.org/downloads/windows/)**。安装后请保留该 Python 环境，Hook 会使用它的完整路径。
-- 在 PowerShell 中运行下面两条命令，确认都能显示版本号。
+| 双击哪个文件 | 作用 |
+| --- | --- |
+| [一键安装.cmd](一键安装.cmd) | 为当前 Windows 用户安装或更新，保留已有配置 |
+| [检查安装.cmd](检查安装.cmd) | 核对安装文件、技能和 Hook 状态，显示待处理项 |
+| [一键卸载.cmd](一键卸载.cmd) | 移除本插件注册及未改动的程序文件，保留个人数据 |
 
-```powershell
-python --version
-codex --version
-```
+请保留完整解压目录。上表中的链接供查看源码，单独下载一个脚本无法运行。Windows 隐藏扩展名时，文件名会显示为“一键安装”“检查安装”和“一键卸载”。
 
-如果只有 `py` 命令可用，先用 `py -3 --version` 确认版本，再将下文的 `python` 换成 `py -3`。如果找不到 `codex`，请先看[常见问题](#常见问题)。
+**运行条件**　使用 Windows 和已登录的 Codex 桌面端，客户端需支持 Hooks 和原生会话队列。脚本自动查找 Codex CLI 和 Python 3.10 或更高版本，包括常见的 Codex 自带 Python 目录。无需 Git 或第三方 Python 库。若机器上没有可用的 Python，请先[下载安装 Python](https://www.python.org/downloads/windows/)，安装时勾选 **Add Python to PATH**，再双击脚本。请保留安装时使用的 Python 环境。
 
 > **隐私提示**　默认会在本机以明文保存简报、用户原文和可归档的附件。智能摘要会把选取的资料交给当前登录的模型处理并消耗额度。不要把密钥粘贴到会话里。下方提供关闭相关功能的方法。
 
-## 从下载到首次接力
-
-### 1. 解压并安装
-
-如需校验，先将 ZIP 和 SHA-256 校验文件下载到同一目录，在该目录的 PowerShell 中运行以下命令。两行哈希值应一致，大小写可忽略。
-
-```powershell
-(Get-FileHash .\Context-Handoff-Windows.zip -Algorithm SHA256).Hash
-(Get-Content .\Context-Handoff-Windows.zip.sha256).Split(" ")[0]
-```
-
-右键 ZIP，选择 **全部解压**。打开能同时看到 `context-handoff` 文件夹和 `使用与验证.md` 的目录，在地址栏输入 `powershell` 并回车。
-
-```powershell
-python -I -B -X utf8 .\context-handoff\install.py
-```
-
-安装器会为当前用户注册技能和 Hook。此时新 Hook 尚未受信任，完成下一步后才会生效。请保留解压目录，便于以后卸载。
-
-### 2. 审核 Hook 并检查安装
-
-在 Codex 桌面端打开 **设置 → Hooks**，核对并信任以下 5 个标有 **Context Handoff** 的 Hook。安装脚本不会替你授予信任。
+<details>
+<summary>查看 5 个 Hook 的用途及可选的安装包校验步骤</summary>
 
 | Hook | 用途 |
 | --- | --- |
@@ -52,15 +34,16 @@ python -I -B -X utf8 .\context-handoff\install.py
 | `Stop` | 轮次结束时判断是否需要接力，核对续页完成状态 |
 | `PreToolUse` | 阻止待命页首轮调用工具 |
 
-打开一个新会话，然后在 PowerShell 运行以下命令。
+如需校验，请把 ZIP 和 SHA-256 校验文件下载到同一目录，在该目录的 PowerShell 中比较以下两行的输出。大小写可以忽略。
 
 ```powershell
-& "$env:LOCALAPPDATA\ContextHandoff\handoff.cmd" doctor
+(Get-FileHash .\Context-Handoff-Windows.zip -Algorithm SHA256).Hash
+(Get-Content .\Context-Handoff-Windows.zip.sha256).Split(" ")[0]
 ```
 
-看到 **`"ready": true`** 表示技能已启用，5 个 Hook 已启用并受信任。先确认这一步成功，再尝试接力。
+</details>
 
-### 3. 试一下手动接力
+## 第一次使用
 
 在 Codex 的测试项目中先聊一轮，例如发送“本次目标是写一份周报，已完成数据核对，下一步整理图表”。等回复结束，在**同一会话输入框**发送以下内容。
 
@@ -120,17 +103,17 @@ $ch = "$env:LOCALAPPDATA\ContextHandoff\handoff.cmd"
 
 ## 常见问题
 
-**提示找不到 `codex`？**
+**双击后显示“安装包不完整”或找不到文件？**
 
-确认 Codex CLI 已安装且所在目录已加入 PATH，重新打开 PowerShell。若已知 `codex.exe` 的完整路径，也可以在安装前用 `$env:CODEX_APP_RUNTIME_CLI_PATH` 指向它，在同一窗口安装并运行 `doctor`。
+请下载完整的 Windows ZIP，解压到本地文件夹。三个脚本需要与 `context-handoff` 文件夹放在同一层。请勿只复制脚本，也不要单独运行子目录里的 `setup.cmd`。
 
-**提示找不到 `install.py`？**
+**找不到 Codex CLI 或 Python？**
 
-在 PowerShell 执行 `Test-Path .\context-handoff\install.py`。返回 `False` 时请检查是否已解压，并进入包含 `context-handoff` 文件夹的那一层。
+请先安装或更新 Codex 桌面端并登录。脚本会查找 `codex.exe`，包括 Windows 桌面版常见的安装位置。若提示缺少 Python，请按上方的运行条件安装。脚本不会静默安装系统依赖。
 
-**`ready` 为 `false`？**
+**检查结果显示“待处理”？**
 
-查看输出里的 `skillEnabled` 和 `hooks`，检查技能是否启用、5 个 Hook 是否受信任。重新打开会话，仍未刷新时重启桌面客户端。
+检查技能是否启用，逐项审核 5 个 Hook，再打开新会话。更新 Python 或更改安装位置后，重新双击“一键安装”，按提示复查信任状态。
 
 **续页没打开，或者提示已在另一个应用中打开？**
 
@@ -145,13 +128,9 @@ $id = Read-Host "断点编号"
 
 ## 更新与卸载
 
-**更新**时下载并解压新版，重新运行安装命令，再用 `doctor` 检查。安装器会保留配置，若检测到本机安装文件被手动改动，会停止覆盖。
+**更新**时下载并全部解压新版，双击 **一键安装.cmd**，然后双击 **检查安装.cmd**。安装器遇到手动修改的文件会停止覆盖。
 
-**卸载**时，在解压目录打开 PowerShell 运行以下命令。
-
-```powershell
-python -I -B -X utf8 .\context-handoff\install.py --uninstall
-```
+**卸载**时双击 **一键卸载.cmd**，再重新打开 Codex 会话。若原解压目录已删除，可重新下载完整安装包并解压。卸载无需启动 Codex。
 
 卸载保留本地配置、断点、原文和附件。默认数据目录为 `%LOCALAPPDATA%\ContextHandoff`，请勿将其提交到公开仓库。
 
@@ -162,6 +141,7 @@ python -I -B -X utf8 .\context-handoff\install.py --uninstall
 ```powershell
 python -I -B -X utf8 .\context-handoff\tests\test_handoff.py
 python -I -B -X utf8 .\context-handoff\tests\appserver_smoke.py
+python -I -B -X utf8 .\context-handoff\tests\test_windows_setup.py
 ```
 
 本项目为社区工具。已测试 Windows 桌面端 26.1218.6710.0 和 Codex CLI 0.180.0-alpha.5.1。其他版本的 Hook、菜单或队列接口可能不同。

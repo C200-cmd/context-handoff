@@ -37,7 +37,7 @@ class WindowsSetup(unittest.TestCase):
     def launch(self, name, code=0):
         result = subprocess.run([os.environ['COMSPEC'], '/d', '/c', name],
                                 cwd=self.files, env=self.env, input=b'\r\n',
-                                capture_output=True, timeout=90)
+                                capture_output=True, timeout=250)
         message = (result.stdout + result.stderr).decode('utf8', 'replace')
         self.assertEqual(code, result.returncode, message)
         return message
@@ -76,11 +76,90 @@ class WindowsSetup(unittest.TestCase):
         (self.files/'context-handoff/setup.cmd').unlink()
         self.assertIn('全部解压', self.launch(INSTALL, 1))
 
-    def test_no_python(self):
+    def no_python(self):
         self.env['PATH'] = str(Path(os.environ['SystemRoot'])/'System32')
         self.env['ProgramFiles'] = str(self.home/'Empty')
-        self.assertIn('Python 3.10', self.launch(INSTALL, 2))
+        self.env.pop('PROCESSOR_ARCHITEW6432', None)
+        self.env['PROCESSOR_ARCHITECTURE'] = 'AMD64'
+        self.assertIsNone(shutil.which('python.exe',path=self.env['PATH']))
+        return self.files/'python-3.14.11-embed-amd64.zip'
+
+    def test_missing_python_no_record(self):
+        self.no_python()
+        self.assertIn('未检测到安装记录',self.launch(CHECK,1))
+        self.assertIn('无需卸载',self.launch(REMOVE))
+        self.assertFalse(self.data.exists())
+
+    def test_corrupt_offline_zip(self):
+        package = self.no_python()
+        package.write_bytes(b'not an official archive')
+        self.assertIn('SHA-256',self.launch(INSTALL,1))
         self.assertFalse(self.hooks.exists())
+        self.assertFalse(any(self.data.iterdir()))
+        self.assertTrue(package.exists())
+
+    def test_unknown_directory_is_preserved(self):
+        self.no_python()
+        private = self.data/'python-private'
+        private.mkdir(parents=True)
+        data = private/'notes.txt'
+        data.write_bytes(b'user data')
+        self.launch(INSTALL,1)
+        self.launch(REMOVE,1)
+        self.assertEqual(data.read_bytes(),b'user data')
+        self.assertFalse(self.hooks.exists())
+
+    def test_foreign_runtime_marker(self):
+        self.no_python()
+        self.data.mkdir()
+        marker = self.data/'python-private.sha256'
+        marker.write_bytes(b'user data')
+        self.assertIn('安装标记不匹配',self.launch(INSTALL,1))
+        self.assertEqual(marker.read_bytes(),b'user data')
+        self.assertFalse(self.hooks.exists())
+
+    def test_unknown_architecture(self):
+        self.no_python()
+        self.env['PROCESSOR_ARCHITECTURE'] = 'unknown'
+        self.assertIn('架构',self.launch(INSTALL,1))
+        self.assertFalse(self.data.exists())
+
+    @unittest.skipUnless(os.getenv('CH_TEST_PYTHON_DOWNLOAD')=='1',
+                         'Opt in to real python.org download on x64 Windows')
+    def test_no_python_online(self):
+        package = self.no_python()
+        self.assertIn('校验通过',self.launch(INSTALL))
+        runtime = self.data/'python-private'
+        exe = runtime/'python.exe'
+        self.assertTrue(exe.exists())
+        self.assertTrue((runtime/'LICENSE.txt').exists())
+        record = json.loads((self.data/'runtime.json').read_bytes())
+        self.assertIn(str(exe),record['command'])
+        hooks = self.hooks.read_bytes()
+        self.assertEqual(len(json.loads(hooks)['hooks']),5)
+        self.assertIn('待处理',self.launch(CHECK,3))
+        # Invalid offline payload must not be used once the runtime is installed.
+        package.write_bytes(b'unused')
+        self.assertIn('复用',self.launch(INSTALL))
+        self.assertEqual(hooks,self.hooks.read_bytes())
+        r=subprocess.run([os.environ['COMSPEC'],'/d','/c','handoff.cmd','get','mode'],
+                         capture_output=True,cwd=self.data,env=self.env,timeout=30,check=True)
+        self.assertEqual(r.stdout.strip(),b'auto')
+        r=subprocess.run([str(exe),'-I','-B','-X','utf8',str(self.data/'bin/handoff.py'),'hook'],
+                         input=b'{}',capture_output=True,env=self.env,timeout=30,check=True)
+        self.assertFalse(r.stderr)
+        # A locally changed runtime must never be executed or silently removed.
+        extra=runtime/'unexpected.txt'
+        extra.write_bytes(b'keep')
+        self.assertIn('文件已改变',self.launch(CHECK,1))
+        self.assertIn('文件已改变',self.launch(REMOVE,1))
+        self.assertEqual(extra.read_bytes(),b'keep')
+        extra.unlink()
+        self.launch(REMOVE)
+        self.assertFalse(runtime.exists())
+        self.assertFalse((self.data/'python-private.sha256').exists())
+        self.assertFalse(self.hooks.exists())
+        self.assertTrue((self.data/'config.json').exists())
 
     def test_modified_installation(self):
         self.launch(INSTALL)

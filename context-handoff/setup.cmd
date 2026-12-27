@@ -11,6 +11,10 @@ exit /b 1
 if not exist "context-handoff\install.py" goto incomplete
 if not exist "context-handoff\scripts\common.py" goto incomplete
 set "NoDefaultCurrentDirectoryInExePath=1"
+set "data=%LOCALAPPDATA%\ContextHandoff"
+if defined CONTEXT_HANDOFF_HOME set "data=%CONTEXT_HANDOFF_HOME%"
+if exist "%data%\python-private" goto private
+if exist "%data%\python-private.sha256" goto private
 set "PYLAUNCHER_ALLOW_INSTALL="
 set "PYLAUNCHER_ALWAYS_INSTALL="
 set "PYTHON_MANAGER_AUTOMATIC_INSTALL=false"
@@ -32,9 +36,10 @@ for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python3*" "%ProgramFiles%\Python3
     call :probe
     if defined launcher goto run
 )
-echo [错误] 没有找到可用的 Python 3.10 或更新版本。
-echo 请从 https://www.python.org/downloads/windows/ 安装 Python 3，勾选 Add Python to PATH，再双击本脚本。
-exit /b 2
+:private
+if not exist "context-handoff\runtime.ps1" goto incomplete
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ".\context-handoff\runtime.ps1" "%~1"
+exit /b %errorlevel%
 :probe
 if not exist "%candidate%" exit /b 1
 if /i "%candidate%"=="%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe" exit /b 1

@@ -60,7 +60,11 @@ def install(remove=False):
             if path.exists() and digest(path.read_bytes())!=prev.get('installed',{}).get(str(path)):
                 raise FileExistsError('已有用户文件，未覆盖 '+str(path))
         for p,src in programs.items():write(p,src.read_bytes())
-        write(ROOT/'handoff.cmd','@echo off\r\n'+subprocess.list2cmdline(args)+' %*\r\n')
+        launcher=subprocess.list2cmdline(args)
+        if os.name=='nt' and exe==ROOT/'python-private/python.exe':
+            # Keep this batch file ASCII even for non-ASCII Windows profiles.
+            launcher=r'"%~dp0python-private\python.exe" -I -B -X utf8 "%~dp0bin\handoff.py"'
+        write(ROOT/'handoff.cmd','@echo off\r\n'+launcher+' %*\r\n')
         for file,initial in [('config.json',DEFAULTS),('chains.json',{'chains':{},'sessions':{}}),('latest-by-workspace.json',{}),
                              ('heartbeat.json',{'event':'installed','observed':False})]:
             if not (ROOT/file).exists():write(ROOT/file,initial)

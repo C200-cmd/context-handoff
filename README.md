@@ -6,8 +6,10 @@
 
 ## 双击安装
 
+**不用预装 Python，也不用配置 PATH。** 先安装并登录支持 Hooks 和原生会话队列的 Codex Windows 桌面端。缺少 Python 时，首次安装需要联网下载约 11–12 MB 的官方运行时。
+
 1. 从上方下载 **Context-Handoff-Windows.zip**，右键选择 **全部解压**。不要在压缩包预览里运行脚本。
-2. 打开解压出的文件夹，双击 **一键安装.cmd**，等窗口显示“安装文件已就位”。无需管理员权限，也不用输入命令。
+2. 打开解压出的文件夹，双击 **一键安装.cmd**，等待自动检测和安装，直到窗口显示“安装文件已就位”。无需管理员权限，也不用输入命令。
 3. 在 Codex 桌面端打开 **设置 → Hooks**，审核并信任标有 **Context Handoff** 的 5 个 Hook。安装器不会代替你授予信任。
 4. 新开一个 Codex 会话，双击 **检查安装.cmd**。显示“就绪”后就可以试用。若状态没有刷新，请重启 Codex 再检查。
 
@@ -19,7 +21,24 @@
 
 请保留完整解压目录。上表中的链接供查看源码，单独下载一个脚本无法运行。Windows 隐藏扩展名时，文件名会显示为“一键安装”“检查安装”和“一键卸载”。
 
-**运行条件**　使用 Windows 和已登录的 Codex 桌面端，客户端需支持 Hooks 和原生会话队列。脚本自动查找 Codex CLI 和 Python 3.10 或更高版本，包括常见的 Codex 自带 Python 目录。无需 Git 或第三方 Python 库。若机器上没有可用的 Python，请先[下载安装 Python](https://www.python.org/downloads/windows/)，安装时勾选 **Add Python to PATH**，再双击脚本。请保留安装时使用的 Python 环境。
+<details>
+<summary>安装时会下载什么？能否离线安装？</summary>
+
+首次安装优先使用已有的 Python 3.10+，包括常见的 Codex 自带运行环境。如果没有可用版本，脚本调用 Windows PowerShell，从 [Python 官网](https://www.python.org/downloads/release/python-31411/) 获取适合当前处理器的 **Python 3.14.11 嵌入包**，先核对 ZIP 的 SHA-256，再核对解压后的文件。校验失败会停止，不会运行该副本。
+
+插件专用 Python 默认放在 `%LOCALAPPDATA%\ContextHandoff\python-private`，仅供插件使用。已有专用副本时会优先校验并复用，无需再次联网。脚本不修改系统 PATH、默认 Python 或持久 PowerShell 策略，也不安装 pip 和第三方库。已使用系统 Python 的用户请保留原环境。
+
+如果安装电脑无法访问 python.org，可以在另一台电脑上下载对应的官方 ZIP，保留原名，**不要解压 Python ZIP**，把它放在 `一键安装.cmd` 旁边再双击安装。离线包与联网下载使用相同的校验规则。
+
+| Windows 架构 | 官方嵌入包 |
+| --- | --- |
+| x64（大多数 Intel 和 AMD 电脑） | [python-3.14.11-embed-amd64.zip](https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip) |
+| ARM64 | [python-3.14.11-embed-arm64.zip](https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-arm64.zip) |
+| x86（32 位） | [python-3.14.11-embed-win32.zip](https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-win32.zip) |
+
+此表仅说明 Python 包的选择，Codex 桌面端仍需支持本机系统。运行时版本和校验值见 [runtime.ps1](context-handoff/runtime.ps1)。
+
+</details>
 
 > **隐私提示**　默认会在本机以明文保存简报、用户原文和可归档的附件。智能摘要会把选取的资料交给当前登录的模型处理并消耗额度。不要把密钥粘贴到会话里。下方提供关闭相关功能的方法。
 
@@ -107,9 +126,13 @@ $ch = "$env:LOCALAPPDATA\ContextHandoff\handoff.cmd"
 
 请下载完整的 Windows ZIP，解压到本地文件夹。三个脚本需要与 `context-handoff` 文件夹放在同一层。请勿只复制脚本，也不要单独运行子目录里的 `setup.cmd`。
 
-**找不到 Codex CLI 或 Python？**
+**找不到 Codex CLI？**
 
-请先安装或更新 Codex 桌面端并登录。脚本会查找 `codex.exe`，包括 Windows 桌面版常见的安装位置。若提示缺少 Python，请按上方的运行条件安装。脚本不会静默安装系统依赖。
+请先安装或更新 Codex 桌面端并登录。脚本会查找 `codex.exe`，包括 Windows 桌面版常见的安装位置。自动下载仅用于缺少的 Python 环境。
+
+**下载失败或校验失败？**
+
+网络中断会自动重试。仍然失败时，请检查网络或使用上方离线包。校验失败时请重新获取官方原包。如果提示已安装的专用运行时内容变化，请检查该目录，备份需要的文件后将该目录移走，再双击安装。受管理的电脑若禁止运行脚本，请联系管理员，不必修改系统执行策略。
 
 **检查结果显示“待处理”？**
 
@@ -132,7 +155,7 @@ $id = Read-Host "断点编号"
 
 **卸载**时双击 **一键卸载.cmd**，再重新打开 Codex 会话。若原解压目录已删除，可重新下载完整安装包并解压。卸载无需启动 Codex。
 
-卸载保留本地配置、断点、原文和附件。默认数据目录为 `%LOCALAPPDATA%\ContextHandoff`，请勿将其提交到公开仓库。
+卸载会清理本插件创建且文件完整的专用 Python，保留系统 Python、Codex 自带环境、本地配置、断点、原文和附件。默认数据目录为 `%LOCALAPPDATA%\ContextHandoff`，请勿将其提交到公开仓库。
 
 ## 验证与反馈
 
@@ -143,6 +166,8 @@ python -I -B -X utf8 .\context-handoff\tests\test_handoff.py
 python -I -B -X utf8 .\context-handoff\tests\appserver_smoke.py
 python -I -B -X utf8 .\context-handoff\tests\test_windows_setup.py
 ```
+
+Windows 脚本测试默认不联网下载 Python。在 x64 测试机上设置 `$env:CH_TEST_PYTHON_DOWNLOAD = "1"` 后再运行脚本测试，可验证无 Python 环境的真实下载流程。
 
 本项目为社区工具。已测试 Windows 桌面端 26.1218.6710.0 和 Codex CLI 0.180.0-alpha.5.1。其他版本的 Hook、菜单或队列接口可能不同。
 

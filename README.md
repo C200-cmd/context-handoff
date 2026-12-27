@@ -35,8 +35,8 @@ python -I -B -X utf8 .\context-handoff\install.py
 ## 本地测试
 
 ```powershell
-python -I -B -X utf8 .\context-handoff\	ests\test_handoff.py
-python -I -B -X utf8 .\context-handoff\	ests\appserver_smoke.py
+python -I -B -X utf8 .\context-handoff\tests\test_handoff.py
+python -I -B -X utf8 .\context-handoff\tests\appserver_smoke.py
 ```
 
 集成测试需要 Codex CLI，使用独立的临时目录和本地模拟模型。

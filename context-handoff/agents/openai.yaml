@@ -1,0 +1,6 @@
+interface:
+  display_name: "上下文接力"
+  short_description: "按工作区保存接力简报，切换账号后恢复并回查本地原始需求与附件"
+  default_prompt: "使用 $context-handoff 继续上次的上下文，先复述断点并等待我确认。"
+policy:
+  allow_implicit_invocation: true

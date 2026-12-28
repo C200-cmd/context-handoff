@@ -1,10 +1,44 @@
-# Context Handoff for Windows
+# Context Handoff for Windows · v1.3.0
 
-让 Codex 桌面端在长对话快用完上下文时，把目标、进度、约束和下一步带到新会话。你也可以手动保存断点，在同一台电脑上切换账号后继续。
+在同一台 Windows 电脑上，把工作进度从一个 Agent 交给另一个。比如在 Codex 保存断点，在 Claude Code 或 Gemini CLI 打开同一项目，发送 `恢复断点 编号`。新会话先复述目标、进度、约束和下一步，等你确认后再继续。
 
 **[下载 Windows 安装包（ZIP）](https://github.com/C200-cmd/context-handoff/releases/latest/download/Context-Handoff-Windows.zip)** · [发行说明](https://github.com/C200-cmd/context-handoff/releases/latest) · [SHA-256 校验文件](https://github.com/C200-cmd/context-handoff/releases/latest/download/Context-Handoff-Windows.zip.sha256) · [完整使用指南](使用与验证.md)
 
-## 双击安装
+## 下载后怎么选
+
+下载上方 ZIP，右键选择 **全部解压**。用同一个 Windows 用户打开项目。安装器支持自动准备 Python，无需管理员权限。
+
+| 你的使用场景 | 双击的文件 | 操作 |
+| --- | --- | --- |
+| 只用 Codex，或首次为 Codex 安装 | [一键安装.cmd](一键安装.cmd) | 安装后在 Codex 中审核 5 个 Hook |
+| 只用其他 Agent，或给现有 Codex 加装适配器 | [多Agent安装.cmd](多Agent安装.cmd) | 输入序号，可多选。例如 `1 2 5` 对应 Claude Code、Gemini CLI 和 WorkBuddy |
+| 导入其他本地 MCP 客户端 | [多Agent安装.cmd](多Agent安装.cmd) | 选择 `8`，生成通用配置和技能 |
+| 检查安装或卸载 | [检查安装.cmd](检查安装.cmd) / [一键卸载.cmd](一键卸载.cmd) | 检查注册和程序，或移除插件并保留已有断点 |
+
+从 v1.2.0 升级可以直接在新解压目录运行相应安装程序。第一次同时接入 Codex 和其他客户端时，依次运行两个安装入口。重启选中的客户端，按提示审核 Hook、技能或 MCP。
+
+## 在两个 Agent 之间接力
+
+1. 在来源会话完成一轮工作，发送 `保存交接断点准备切号`。在 Codex 可加 `$context-handoff` 前缀。
+2. 看到 `saved` 或“已保存断点”后，复制编号。切换账号或 Agent，打开**原项目的同一目录**。
+3. 发送 `恢复断点 编号`，将“编号”替换成实际值。核对简报后回复 `继续`。同一项目有多个任务时，按编号选择可以避免恢复到另一条任务。
+
+**资料范围**　启用 Hook 后，插件会在当前 Windows 用户目录保存明文资料。MCP 接入只归档 Agent 提交的消息与明确提供的附件。恢复时，目标客户端的模型会收到简报。[查看数据范围和关闭方法](使用与验证.md#多-agent-接力)
+
+## 各客户端支持的功能
+
+| 入口 | 自动处理 | 手动操作 |
+| --- | --- | --- |
+| Codex Windows 桌面端 | 用量阈值、原生续页队列、紧急结转、模型回退 | 保存、接力、恢复、回查 |
+| Claude Code、CodeBuddy Code | 压缩前保存，恢复首轮拦截工具，识别到 CLI 时可启动交互终端 | 发送“手动接力”或“继续上次的上下文” |
+| Gemini CLI | 自动压缩预检查后在本轮结束时静默保存，恢复首轮拦截工具 | 发送“手动接力”尝试打开交互终端 |
+| Cursor | 单根工作区记录输入和最终答复，压缩前保存 | 通过 MCP 或技能恢复 |
+| WorkBuddy、GitHub Copilot CLI / VS Code Copilot、Kiro | 在客户端注册本地 MCP 服务 | 通过 MCP 保存、恢复和回查 |
+| OpenCode、其他支持本地 stdio MCP 或 Agent Skills 的客户端 | 选择第 8 项生成配置示例和技能 | 导入后由 Agent 调用工具或本机命令 |
+
+通用示例位于 `%LOCALAPPDATA%\ContextHandoff\clients`。如果 MCP 启动目录与项目不同，用 `handoff_history` 查看实际工作区，按[接入说明](使用与验证.md#其他-agent-接入)指定目录。桌面队列和 92% 紧急结转由 Codex 提供。
+
+## Codex 双击安装
 
 **不用预装 Python，也不用配置 PATH。** 先安装并登录支持 Hooks 和原生会话队列的 Codex Windows 桌面端。缺少 Python 时，首次安装需要联网下载约 11–12 MB 的官方运行时。
 
@@ -13,13 +47,7 @@
 3. 在 Codex 桌面端打开 **设置 → Hooks**，审核并信任标有 **Context Handoff** 的 5 个 Hook。安装器不会代替你授予信任。
 4. 新开一个 Codex 会话，双击 **检查安装.cmd**。显示“就绪”后就可以试用。若状态没有刷新，请重启 Codex 再检查。
 
-| 双击哪个文件 | 作用 |
-| --- | --- |
-| [一键安装.cmd](一键安装.cmd) | 为当前 Windows 用户安装或更新，保留已有配置 |
-| [检查安装.cmd](检查安装.cmd) | 核对安装文件、技能和 Hook 状态，显示待处理项 |
-| [一键卸载.cmd](一键卸载.cmd) | 移除本插件注册及未改动的程序文件，保留个人数据 |
-
-请保留完整解压目录。上表中的链接供查看源码，单独下载一个脚本无法运行。Windows 隐藏扩展名时，文件名会显示为“一键安装”“检查安装”和“一键卸载”。
+请保留完整解压目录。上表中的脚本链接供查看源码，安装时需要 ZIP 中的全部文件。
 
 <details>
 <summary>安装时会下载什么？能否离线安装？</summary>
@@ -62,7 +90,7 @@
 
 </details>
 
-## 第一次使用
+## Codex 第一次使用
 
 在 Codex 的测试项目中先聊一轮，例如发送“本次目标是写一份周报，已完成数据核对，下一步整理图表”。等回复结束，在**同一会话输入框**发送以下内容。
 
@@ -86,7 +114,7 @@ $context-handoff 手动接力
 
 **切换账号**时，先等旧页返回 `saved` 和断点编号。切换后在同一 Windows 用户下打开相同工作区，再发送恢复指令。同一目录有多个任务时，用 `$context-handoff 恢复断点 你的断点编号` 指定记录。恢复依赖本机文件，不会自动同步到其他电脑。
 
-## 自动接力与设置
+## Codex 自动接力与设置
 
 默认启用 `auto`。阈值按客户端报告的上下文用量计算。
 
@@ -124,7 +152,7 @@ $ch = "$env:LOCALAPPDATA\ContextHandoff\handoff.cmd"
 
 **双击后显示“安装包不完整”或找不到文件？**
 
-请下载完整的 Windows ZIP，解压到本地文件夹。三个脚本需要与 `context-handoff` 文件夹放在同一层。请勿只复制脚本，也不要单独运行子目录里的 `setup.cmd`。
+请下载完整的 Windows ZIP，解压到本地文件夹。四个脚本需要与 `context-handoff` 文件夹放在同一层。请勿只复制脚本，也不要单独运行子目录里的 `setup.cmd`。
 
 **找不到 Codex CLI？**
 
@@ -151,9 +179,9 @@ $id = Read-Host "断点编号"
 
 ## 更新与卸载
 
-**更新**时下载并全部解压新版，双击 **一键安装.cmd**，然后双击 **检查安装.cmd**。安装器遇到手动修改的文件会停止覆盖。
+**更新**时全部解压新版，Codex 用户双击 **一键安装.cmd**，其他用户双击 **多Agent安装.cmd**。已接入的客户端会一并更新。最后运行 **检查安装.cmd**。安装器遇到手动修改的文件会停止覆盖。
 
-**卸载**时双击 **一键卸载.cmd**，再重新打开 Codex 会话。若原解压目录已删除，可重新下载完整安装包并解压。卸载无需启动 Codex。
+**卸载**时双击 **一键卸载.cmd**，然后重启相关客户端。若原解压目录已删除，可重新下载完整安装包并解压。手动导入的示例配置请在对应客户端移除。
 
 卸载会清理本插件创建且文件完整的专用 Python，保留系统 Python、Codex 自带环境、本地配置、断点、原文和附件。默认数据目录为 `%LOCALAPPDATA%\ContextHandoff`，请勿将其提交到公开仓库。
 
@@ -163,12 +191,13 @@ $id = Read-Host "断点编号"
 
 ```powershell
 python -I -B -X utf8 .\context-handoff\tests\test_handoff.py
+python -I -B -X utf8 .\context-handoff\tests\test_agents.py
 python -I -B -X utf8 .\context-handoff\tests\appserver_smoke.py
 python -I -B -X utf8 .\context-handoff\tests\test_windows_setup.py
 ```
 
 Windows 脚本测试默认不联网下载 Python。在 x64 测试机上设置 `$env:CH_TEST_PYTHON_DOWNLOAD = "1"` 后再运行脚本测试，可验证无 Python 环境的真实下载流程。
 
-本项目为社区工具。已测试 Windows 桌面端 26.1218.6710.0 和 Codex CLI 0.180.0-alpha.5.1。其他版本的 Hook、菜单或队列接口可能不同。
+v1.3.0 的验证包括 Codex App Server、Claude Code 2.1.358 和 Gemini CLI 0.74.1 的本地模拟模型测试，以及 Python、TypeScript 两种 MCP 客户端的调用。其他适配器的验证以配置检查和事件回放为主。真实跨账号切换、其他客户端的前台交互以及 ARM64 真机仍待验证。[完整验证范围](使用与验证.md#多-agent-验证范围)
 
 遇到问题可[提交 Issue](https://github.com/C200-cmd/context-handoff/issues/new)。请附上系统、Python、Codex 版本和已脱敏的错误信息，移除个人路径、凭据、聊天原文和附件。

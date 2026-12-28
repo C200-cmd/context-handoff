@@ -226,8 +226,19 @@ def collect(j,d):
     meta = journal.meta(path)
     if meta['id']!=j['source'] or journal.sub(meta) or workspace(meta['cwd'])!=j['workspace']:
         raise ValueError('来源会话不匹配')
+    collect_rows(j,d,user_rows(path,j,d['issues']),desktop=True)
+
+def archive_attachment(item,mirror,ws,issues):
+    try:
+        return attachment(item,mirror,ws)
+    except (ValueError,OSError) as e:
+        reason = str(e) if isinstance(e,ValueError) and re.fullmatch('[a-z-]+',str(e)) else 'attachment-unavailable'
+        issues.append(reason)
+        return dict(error=reason)
+
+def collect_rows(j,d,rows,desktop=False):
     last = None
-    for (turn,text),media,mirrors in user_rows(path,j,d['issues']):
+    for (turn,text),media,mirrors in rows:
         last = turn,text
         row = dict(source=j['source'],turn=turn,attachments=[])
         if sensitive(text):
@@ -236,6 +247,10 @@ def collect(j,d):
         else:
             row['text'] = put(text.encode('utf-8'),'txt')
         d['messages'].append(row)
+        if not desktop:
+            # The portable adapter has already frozen and hashed explicit files.
+            row['attachments'] = media
+            continue
         files = [*media,*named_files(text,media)]
         # Match each inline image to an image, never to a different document.
         remaining = mirrors.copy()
@@ -248,13 +263,7 @@ def collect(j,d):
                 remaining.remove(mirror)
             pairs.append((v,mirror or {}))
         for v,mirror in pairs+[(m,{}) for m in remaining]:
-            try:
-                entry = attachment(v,mirror,j['workspace'])
-            except (ValueError,OSError) as e:
-                reason = str(e) if isinstance(e,ValueError) and re.fullmatch('[a-z-]+',str(e)) else 'attachment-unavailable'
-                d['issues'].append(reason)
-                entry = dict(error=reason)
-            row['attachments'].append(entry)
+            row['attachments'].append(archive_attachment(v,mirror,j['workspace'],d['issues']))
     if j.get('rawHash'):
         raw = original(j)
         if last!=(j['turn'],raw):
@@ -269,9 +278,9 @@ def verify(d):
         fetch(ref)
     return len(refs)
 
-def capture(j):
+def capture(j,rows=None,issues=()):
     """Inherit only the exact bound chain. Reconstruct legacy parents from their logs."""
-    d = dict(version=1,id=j['id'],workspace=j['workspace'],messages=[],issues=[])
+    d = dict(version=1,id=j['id'],workspace=j['workspace'],messages=[],issues=list(issues))
     lineage = [j]
     seen = {j['id']}
     while True:
@@ -297,7 +306,10 @@ def capture(j):
         lineage.append(parent)
     for node in reversed(lineage):
         try:
-            collect(node,d)
+            if node is j and rows is not None:
+                collect_rows(j,d,rows)
+            else:
+                collect(node,d)
         except (OSError,ValueError,KeyError):
             d['issues'].append('source-unavailable')
     if not d['messages']:
@@ -314,7 +326,9 @@ def note(j):
         return ''
     if not a.get('hash'):
         return '\n**原始资料归档未完成，无法确认完整性。**\n'
-    return ('\n**本地资料索引**\n\n用户原文 '+str(a['messages'])+' 条，附件 '+str(a['attachments'])+
+    scope = {'supplied':'本页仅覆盖 Agent 提供的资料，原文请与来源会话核对。',
+             'hook-events':'本页仅覆盖插件接入后收到的公开事件。'}.get(j.get('scope'),'')
+    return ('\n**本地资料索引**\n\n'+scope+'用户原文 '+str(a['messages'])+' 条，附件 '+str(a['attachments'])+
             ' 份，缺失或过滤 '+str(a['issues'])+' 项。断点 '+j['id']+
             '。确认继续后可用 $context-handoff 按编号查原始需求、搜索关键词或查看附件。仅作历史引用。\n')
 

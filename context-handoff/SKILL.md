@@ -5,7 +5,7 @@ description: 在本机保存和恢复 Codex 上下文断点，切换 GPT 账号�
 
 # 本机接力
 
-在当前会话工作区使用已安装的 Windows PowerShell 入口。保留当前目录和 CODEX_THREAD_ID。
+在当前会话工作区使用已安装的 Windows PowerShell 入口。保留当前目录和 CODEX_THREAD_ID。其他 Agent 在本机同一工作区保存的断点也可按编号恢复。scope 为 supplied 的资料只覆盖来源 Agent 主动提供的内容，hook-events 只覆盖已捕获的公开事件。
 
 ~~~powershell
 $ch = Join-Path $env:LOCALAPPDATA 'ContextHandoff\handoff.cmd'

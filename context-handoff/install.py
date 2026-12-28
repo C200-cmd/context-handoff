@@ -3,78 +3,127 @@ import argparse,json,os,shutil,subprocess,sys
 from pathlib import Path
 BASE=Path(__file__).resolve().parent
 sys.path.insert(0,str(BASE/'scripts'))
-from common import CODEX,ROOT,DEFAULTS,locked,read,write,config,digest
+sys.path.insert(1,str(BASE))
+from common import CODEX,ROOT,DEFAULTS,locked,read,config,digest
+import integrations
 
 EVENTS={'UserPromptSubmit':12,'Stop':8,'PostModelRequest':6,'PreCompact':6,'PreToolUse':4}
 SKILL=CODEX/'skills/context-handoff'
 HOOKS=CODEX/'hooks.json'
-MODULES=('bridge','briefing','common','handoff','hooks','jobs','journal','sources')
+MODULES=('bridge','briefing','common','handoff','hooks','jobs','journal','sources',
+         'portable','agent_hooks','mcp_server')
 
-def install(remove=False):
-    programs={ROOT/'bin'/(m+'.py'):BASE/'scripts'/(m+'.py') for m in MODULES}
-    programs.update({SKILL/p:BASE/p for p in ('SKILL.md','agents/openai.yaml')})
-    if not remove:
-        missing=[str(p.relative_to(BASE)) for p in programs.values() if not p.is_file()]
-        if missing:raise ValueError('安装包不完整，请重新解压。缺少 '+', '.join(missing))
-    exe=Path(sys.executable).resolve()
-    entry=ROOT/'bin/handoff.py'
-    args=[str(exe),'-I','-B','-X','utf8',str(entry)]
-    cmd=subprocess.list2cmdline([*args,'hook'])
-    if os.name!='nt':
+def codex_hooks(previous, command, remove):
+    before = HOOKS.read_bytes() if HOOKS.exists() else None
+    doc = json.loads(before.decode('utf-8-sig')) if before is not None else {}
+    if not isinstance(doc, dict) or not isinstance(doc.get('hooks', {}), dict):
+        raise ValueError('hooks.json 格式不兼容')
+    groups = doc.setdefault('hooks', {})
+    for event, timeout in EVENTS.items():
+        def group(cmd):
+            item = dict(type='command', command=cmd, timeout=timeout, statusMessage='Context Handoff · '+event)
+            if event == 'PostModelRequest':
+                item['async'] = True
+            return dict(hooks=[item])
+        kept = list(groups.get(event, []))
+        prior = group(previous.get('command'))
+        if previous.get('command') and prior in kept:
+            kept.remove(prior)
+        if not remove:
+            kept.append(group(command))
+        if kept:
+            groups[event] = kept
+        else:
+            groups.pop(event, None)
+    if remove and doc == {'hooks': {}} and not previous.get('hadHooks'):
+        return before, None
+    if before is not None and json.loads(before.decode('utf-8-sig')) == doc:
+        return before, before
+    return before, integrations.encode(doc)
+
+
+def install(remove=False, agents=None):
+    runtime = ROOT / 'runtime.json'
+    exe = Path(sys.executable).resolve()
+    args = [str(exe), '-I', '-B', '-X', 'utf8', str(ROOT / 'bin/handoff.py')]
+    cmd = subprocess.list2cmdline([*args, 'hook'])
+    if os.name != 'nt':
         import shlex
-        cmd=shlex.join([*args,'hook'])
-    with locked():
-        prev=read(ROOT/'runtime.json',{})
-        hooks=read(HOOKS,{})
-        if not isinstance(hooks,dict) or not isinstance(hooks.get('hooks',{}),dict):raise ValueError('hooks.json 格式不兼容')
-        groups=hooks.setdefault('hooks',{})
-        for event,timeout in EVENTS.items():
-            kept=[]
-            for group in groups.get(event,[]):
-                if (prev.get('command') and group.get('hooks')==[{'type':'command','command':prev['command'],
-                        'timeout':timeout,'statusMessage':'Context Handoff · '+event,**({'async':True} if event=='PostModelRequest' else {})}]):
+        cmd = shlex.join([*args, 'hook'])
+    with locked(timeout=8):
+        prior_bytes = runtime.read_bytes() if runtime.exists() else None
+        prev = json.loads(prior_bytes) if prior_bytes else {}
+        if remove and not prev:
+            raise ValueError('本机没有此安装记录')
+        enabled = sorted(set(prev.get('agents', [])) | set(agents or []))
+        codex = prev.get('codex', bool(prev)) or (agents is None and not remove)
+        changes, managed = integrations.plan(prev.get('managed', {}), enabled, args, remove)
+        if codex:
+            changes[HOOKS] = codex_hooks(prev, cmd, remove)
+        files = {ROOT/'bin'/(m+'.py'): BASE/'scripts'/(m+'.py') for m in MODULES}
+        if codex:
+            files.update({SKILL/p: BASE/p for p in ('SKILL.md', 'agents/openai.yaml')})
+        if not remove:
+            missing = [str(p.relative_to(BASE)) for p in files.values() if not p.is_file()]
+            if missing:
+                raise ValueError('安装包不完整，请重新解压。缺少 '+', '.join(missing))
+            config()
+        programs = {p: None if remove else source.read_bytes() for p, source in files.items()}
+        programs.update(integrations.programs(enabled, args, BASE))
+        launcher = subprocess.list2cmdline(args)
+        if os.name == 'nt' and exe == ROOT/'python-private/python.exe':
+            launcher = r'"%~dp0python-private\python.exe" -I -B -X utf8 "%~dp0bin\handoff.py"'
+        programs[ROOT/'handoff.cmd'] = ('@echo off\r\n'+launcher+' %*\r\n').encode()
+        owned = {}
+        for path, data in programs.items():
+            if path.resolve() != path:
+                raise ValueError('安装路径指向其他位置 '+str(path))
+            before = path.read_bytes() if path.exists() else None
+            if before is not None and digest(before) != prev.get('installed', {}).get(str(path)):
+                if remove:
+                    print('已保留手动修改过的文件：', path)
                     continue
-                kept.append(group)
-            if not remove:
-                h=dict(type='command',command=cmd,timeout=timeout,statusMessage='Context Handoff · '+event)
-                if event=='PostModelRequest':h['async']=True
-                kept.append(dict(hooks=[h]))
-            if kept:groups[event]=kept
-            else:groups.pop(event,None)
+                raise FileExistsError('已有用户文件，未覆盖 '+str(path))
+            owned[path] = (before, None if remove else data)
         if remove:
-            if not prev:raise ValueError('本机没有此安装记录')
-            if HOOKS.exists():
-                if hooks=={'hooks':{}} and not prev.get('hadHooks'):HOOKS.unlink()
-                else:write(HOOKS,hooks)
-            for path in [*programs,ROOT/'handoff.cmd']:
-                if not path.exists():continue
-                if digest(path.read_bytes())==prev.get('installed',{}).get(str(path)):
-                    path.unlink()
-                else:
-                    print('已保留手动修改过的文件：',path)
-            (ROOT/'runtime.json').unlink(missing_ok=True)
+            integrations.apply({**changes, **owned, runtime: (prior_bytes, None)})
             print('已移除本插件注册。简报、原文和配置仍保存在本机。')
             return
-        config()
-        for path in [*programs,ROOT/'handoff.cmd']:
-            if path.exists() and digest(path.read_bytes())!=prev.get('installed',{}).get(str(path)):
-                raise FileExistsError('已有用户文件，未覆盖 '+str(path))
-        for p,src in programs.items():write(p,src.read_bytes())
-        launcher=subprocess.list2cmdline(args)
-        if os.name=='nt' and exe==ROOT/'python-private/python.exe':
-            # Keep this batch file ASCII even for non-ASCII Windows profiles.
-            launcher=r'"%~dp0python-private\python.exe" -I -B -X utf8 "%~dp0bin\handoff.py"'
-        write(ROOT/'handoff.cmd','@echo off\r\n'+launcher+' %*\r\n')
-        for file,initial in [('config.json',DEFAULTS),('chains.json',{'chains':{},'sessions':{}}),('latest-by-workspace.json',{}),
-                             ('heartbeat.json',{'event':'installed','observed':False})]:
-            if not (ROOT/file).exists():write(ROOT/file,initial)
-        for name in ('handoffs','carryover','jobs','links','monitor','ledger','standby','sources','objects'):(ROOT/name).mkdir(exist_ok=True)
-        state=dict(hadHooks=prev.get('hadHooks',HOOKS.exists()),cli=os.getenv('CODEX_APP_RUNTIME_CLI_PATH') or shutil.which('codex'),
-                   command=cmd,installed={str(p):digest(p.read_bytes()) for p in [*programs,ROOT/'handoff.cmd']})
-        write(ROOT/'runtime.json',state)
-        if read(HOOKS)!=hooks:write(HOOKS,hooks)
-        print('安装完成。请在设置的 Hooks 中审核 Context Handoff 定义。')
+        for file, initial in [('config.json', DEFAULTS), ('chains.json', {'chains':{},'sessions':{}}),
+                              ('latest-by-workspace.json', {}), ('heartbeat.json', {'event':'installed','observed':False})]:
+            if not (ROOT/file).exists():
+                owned[ROOT/file] = (None, integrations.encode(initial))
+        for name in ('handoffs','carryover','jobs','links','monitor','ledger','standby','sources','objects'):
+            (ROOT/name).mkdir(exist_ok=True)
+        state = dict(codex=codex, agents=enabled, managed=managed,
+                     hadHooks=prev.get('hadHooks', HOOKS.exists()) if prev.get('codex', True) else HOOKS.exists(),
+                     cli=os.getenv('CODEX_APP_RUNTIME_CLI_PATH') or prev.get('cli') or shutil.which('codex'),
+                     command=cmd if codex else None,
+                     installed={str(p):digest(data) for p,data in programs.items()})
+        integrations.apply({**owned, **changes, runtime: (prior_bytes, integrations.encode(state))})
+        if agents is None:
+            print('安装完成。请在设置的 Hooks 中审核 Context Handoff 定义。')
+        if enabled:
+            print('已接入', ', '.join(integrations.CLIENTS[a] for a in enabled))
+            print('重启对应客户端并按提示审核 Hook 或 MCP。通用配置示例位于', ROOT/'clients')
         print(ROOT/'handoff.cmd')
+
+
+def check_agents(state):
+    for path, expected in state['installed'].items():
+        if not Path(path).is_file() or digest(Path(path).read_bytes()) != expected:
+            raise ValueError('安装文件缺失或被修改 '+path)
+    for file, record in state['managed'].items():
+        doc = read(Path.home()/file, {})
+        for section, items in record['entries'].items():
+            for key, expected in items.items():
+                actual = doc.get(section, {}).get(key)
+                if (expected not in (actual or []) if section == 'hooks' else actual != expected):
+                    raise ValueError('客户端配置缺失或已修改 '+file+' '+key)
+    print('[就绪] 已核对本机注册和程序文件', ', '.join(state['agents']))
+    print('请在目标客户端确认授权，并在同一工作区试用“保存交接断点”和“继续上次的上下文”。')
+
+
 def desktop_cli():
     """Explorer usually lacks the CLI path inherited by commands inside Codex."""
     candidates=[os.getenv('CODEX_APP_RUNTIME_CLI_PATH'),shutil.which('codex.exe'),
@@ -103,10 +152,17 @@ def desktop(action):
             print('当前用户没有安装记录，无需卸载。已有资料保持不变。')
             return 0
         install(True)
-        print('[完成] 卸载完成。请重新打开 Codex 会话。')
+        print('[完成] 卸载完成。请重新打开相关客户端。')
+        return 0
+    if action=='agents':
+        install(agents=integrations.choose())
         return 0
     if action=='check' and not runtime.is_file():
         raise ValueError('未检测到安装记录，请先双击“一键安装.cmd”。')
+    if action=='check' and read(runtime).get('agents'):
+        state=read(runtime)
+        check_agents(state)
+        if not state.get('codex'):return 0
     print('正在查找 Codex CLI ...',flush=True)
     cli=desktop_cli()
     if not cli:
@@ -143,7 +199,8 @@ if __name__=='__main__':
     ap=argparse.ArgumentParser()
     group=ap.add_mutually_exclusive_group()
     group.add_argument('--uninstall',action='store_true')
-    group.add_argument('--desktop',choices=['install','uninstall','check'])
+    group.add_argument('--desktop',choices=['install','uninstall','check','agents'])
+    group.add_argument('--agents',nargs='+',choices=integrations.CLIENTS)
     args=ap.parse_args()
     if args.desktop:
         try:sys.exit(desktop(args.desktop))
@@ -151,4 +208,4 @@ if __name__=='__main__':
             print('[错误]',str(exc) or type(exc).__name__)
             print('请检查解压目录、文件权限及 Codex 环境。请勿删除个人断点或其他 Hook。')
             sys.exit(1)
-    install(args.uninstall)
+    install(args.uninstall,agents=args.agents)

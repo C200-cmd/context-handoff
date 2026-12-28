@@ -97,12 +97,12 @@ def material(j,quick=False):
         if progress:msgs.append(('assistant','本轮进度更新（非最终结论） '+progress))
     snap=journal.snapshot(j['workspace'],changes,msgs)
     return msgs,snap
-def publish(j,body,snap,state,kind):
+def publish(j,body,snap,state,kind,*,already_locked=False):
     if not 600<=len(body)<=1800:raise ValueError('简报长度不合格')
     text=body+journal.snapshot_md(snap)+sources.note(j)
     write(mdpath(j['id']),text)
     j.update(briefHash=digest(text.encode()),briefType=kind,state=state)
-    with locked():index(j)
+    with contextlib.nullcontext() if already_locked else locked():index(j)
     landing(j)
     return j
 def create(sid,turn,hid,step,path,cwd,model,kind,mode,raw=None,confirm=False):

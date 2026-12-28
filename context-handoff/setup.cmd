@@ -3,6 +3,7 @@ setlocal EnableExtensions DisableDelayedExpansion
 echo ==== Context Handoff for Windows ====
 echo.
 if "%~1"=="install" goto setup
+if "%~1"=="agents" goto setup
 if "%~1"=="uninstall" goto setup
 if "%~1"=="check" goto setup
 echo 请使用解压目录中的一键安装、检查安装或一键卸载。

@@ -14,6 +14,8 @@ def report(j):
 def parse(argv):
     p=argparse.ArgumentParser(description='本机 Context Handoff')
     sp=p.add_subparsers(dest='action',required=True)
+    sp.add_parser('agent-save',help='从标准输入读取 UTF-8 JSON，仅保存到当前工作区')
+    sp.add_parser('mcp',help='当前项目的本地 stdio MCP 服务').add_argument('--workspace')
     for cmd in ['status','get','set','history','reset-state','checkpoint','handoff','continue','restore','confirm','show','worker','settle','doctor','copy','recall','backfill']:
         x=sp.add_parser(cmd)
         if cmd in ('status','checkpoint','handoff','continue','reset-state','restore'):x.add_argument('--session',default=os.getenv('CODEX_THREAD_ID'))
@@ -53,6 +55,11 @@ def diagnostics():
 def command(argv):
     a=parse(argv)
     op=a.action
+    if op=='agent-save':
+        from mcp_server import call_tool
+        data=sys.stdin.buffer.read(8*1024*1024+1)
+        if len(data)>8*1024*1024:raise ValueError('输入超过 8 MiB')
+        return call_tool(workspace(os.getcwd()),'handoff_save',json.loads(data.decode('utf-8-sig')))
     if op=='worker':return report(jobs.run(a.id))
     if op=='doctor':return diagnostics()
     if op=='settle':return report(jobs.settle(a.id))
@@ -96,6 +103,7 @@ def command(argv):
                 result['step']=read(ledger(a.session),{}).get('step',0)
             return result
         j=pick(ws,a.id)
+        if j['workspace']!=ws:raise ValueError('请在断点所属工作区恢复')
         if op=='copy':return dict(copied=jobs.clipboard(jobs.shortcut(j)),text=jobs.shortcut(j))
         text=brief(j)
         note=sources.note(j)
@@ -145,6 +153,20 @@ def command(argv):
         release(sid,turn,op,hid)
         raise
 def main():
+    if sys.argv[1:2]==['mcp']:
+        from mcp_server import serve
+        serve(parse(sys.argv[1:]).workspace or os.getcwd())
+        return 0
+    if sys.argv[1:2]==['agent-hook']:
+        from agent_hooks import dispatch
+        reply={}
+        try:
+            reply=dispatch(sys.argv[2],json.loads(sys.stdin.buffer.read(8*1024*1024).decode('utf-8-sig')))
+        except Exception as exc:
+            reply={'systemMessage':'Context Handoff 未完成本次处理：'+type(exc).__name__}
+            if sys.argv[2:]==['cursor']:reply={'continue':True}
+        show(reply)
+        return 0
     if sys.argv[1:]==['hook']:
         try:
             reply=hooks.dispatch(json.loads(sys.stdin.buffer.read().decode('utf-8-sig')))

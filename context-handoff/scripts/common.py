@@ -186,6 +186,11 @@ def pick(ws,hid=None):
     return job(hid)
 def parent_job(j):
     """Only the bound predecessor, never another branch's workspace pointer."""
+    if 'parentId' in j:
+        if not j['parentId']:return None
+        parent=job(j['parentId'])
+        if parent['workspace']!=j['workspace']:raise ValueError('父断点与当前工作区不匹配')
+        return parent
     d=read(ROOT/'chains.json',{})
     s=d.get('sessions',{}).get(j['source'],{})
     previous=s.get('restored') or next((v['id'] for v in d.get('chains',{}).get(s.get('chain'),{}).values()

@@ -1,5 +1,5 @@
 ﻿# Windows PowerShell 5.1, invoked only for the plugin's private runtime.
-param([Parameter(Mandatory=$true)][ValidateSet('install','check','uninstall')][string]$Action)
+param([Parameter(Mandatory=$true)][ValidateSet('install','agents','check','uninstall')][string]$Action)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $version = '3.14.11'
@@ -96,6 +96,23 @@ function Receive-Runtime([string]$Destination) {
     }
 }
 
+function Move-VerifiedRuntime([string]$Source, [string]$Destination) {
+    # Windows can briefly hold newly extracted executables open. Never replace an existing directory.
+    for ($attempt = 0; $attempt -le 6; $attempt++) {
+        try {
+            [IO.Directory]::Move($Source, $Destination)
+            return
+        } catch [UnauthorizedAccessException], [IO.IOException] {
+            $reason = $_.Exception.GetBaseException().HResult -band 0xffff
+            if ($reason -notin @(5, 32, 33) -or $attempt -eq 6 -or
+                !(Test-Path -LiteralPath $Source -PathType Container) -or (Test-Path -LiteralPath $Destination)) {
+                throw
+            }
+            Start-Sleep -Milliseconds ([Math]::Min(1000, 100 * [Math]::Pow(2, $attempt)))
+        }
+    }
+}
+
 function Install-PrivateRuntime {
     [void][IO.Directory]::CreateDirectory($root)
     $work = Join-Path $root ('python-stage-' + [guid]::NewGuid().ToString('N'))
@@ -116,7 +133,8 @@ function Install-PrivateRuntime {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($download, $stage)
         Assert-Tree $stage
-        [IO.Directory]::Move($stage, $runtime)
+        Move-VerifiedRuntime $stage $runtime
+        Assert-Tree $runtime
         if (![IO.File]::Exists($marker)) { [IO.File]::WriteAllText($marker, $zipHash) }
         Write-Host 'Python 下载包及运行时文件校验通过。'
     } finally {
@@ -148,7 +166,7 @@ function Start-PrivateSetup {
         }
     }
     $created = $false
-    if ($Action -ne 'install' -and ![IO.File]::Exists($record)) {
+    if ($Action -notin @('install','agents') -and ![IO.File]::Exists($record)) {
         if ($Action -eq 'uninstall') {
             Remove-PrivateRuntime
             Write-Host '当前用户没有安装记录，无需卸载。'
